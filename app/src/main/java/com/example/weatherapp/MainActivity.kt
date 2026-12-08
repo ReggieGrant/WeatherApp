@@ -31,6 +31,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 // Class 2
 import android.util.Log
+// Class 3
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Slider
+import com.example.weatherapp.data.FeedbackRequest
 
 
 class MainActivity : ComponentActivity() {
@@ -58,6 +62,11 @@ fun WeatherScreen() {
 
 
     var isLoading by remember { mutableStateOf(false) }
+    var rating by remember { mutableStateOf(3) }
+    var comment by remember { mutableStateOf("") }
+    var feedbackResult by remember { mutableStateOf("") }
+    var currentCity by remember { mutableStateOf("") }
+
     val context = LocalContext.current // what Toast.makeText uses
     val scope = rememberCoroutineScope()
 
@@ -74,7 +83,8 @@ fun WeatherScreen() {
             label = { Text("Enter a city name") },
             modifier = Modifier.fillMaxWidth()
         )
-        Button( enabled = !isLoading,
+        Button(
+            enabled = !isLoading,
             onClick = {
                 val trimmedCity = city.trim()
                 if (trimmedCity.isEmpty()) {
@@ -103,6 +113,10 @@ fun WeatherScreen() {
                                     cityResult = "City: ${weather.name}"
                                     tempResult = "Temperature: ${weather.main.temp}°F"
                                     descResult = "Description: ${weather.weather[0].description}"
+                                    currentCity = trimmedCity
+
+                                    windResult = "Wind Speed: ${weather.wind.speed} mph"
+                                    humidityResult = "Humidity: ${weather.main.humidity}%"
                                 }
                             } else {
                                 when (response.code()) {
@@ -133,7 +147,9 @@ fun WeatherScreen() {
                                 "Network error. Check your internet connection.",
                                 Toast.LENGTH_SHORT
                             ).show()
-                        } finally { isLoading = false }
+                        } finally {
+                            isLoading = false
+                        }
                     }
                     Toast.makeText(context, "Getting weather for $trimmedCity", Toast.LENGTH_SHORT)
                         .show()
@@ -150,5 +166,69 @@ fun WeatherScreen() {
         Text(descResult, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
         Text(windResult, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
         Text(humidityResult, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
+
+
+        HorizontalDivider(modifier = Modifier.padding(top = 24.dp, bottom = 16.dp))
+        Text("How do you feel about today's weather", fontSize = 16.sp)
+        Slider(
+            value = rating.toFloat(),
+            onValueChange = { rating = it.toInt() },
+            valueRange = 1f..5f,
+            steps = 3
+        )
+
+        Text("Rating: $rating/5")
+
+        TextField(
+            value = comment,
+            onValueChange = { comment = it },
+            label = { Text("Leave a comment about the weather...") },
+            minLines = 3,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
+        )
+        Button(
+            onClick = {
+                if (currentCity.isEmpty()) {
+                    Toast.makeText(
+                        context,
+                        "Please fetch weather for City first",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else if (comment.isBlank()) {
+                    Toast.makeText(context, "Please enter a comment", Toast.LENGTH_SHORT).show()
+                } else {
+                    scope.launch {
+                        try {
+                            val request = FeedbackRequest(currentCity, rating, comment)
+                            val response = withContext(Dispatchers.IO) {
+                                RetrofitClient.feedbackApiService.submitFeedback(request)
+                            }
+                            // ASSIGNMENT 3 -- Step 1 goes here
+                            // 1. a log.d line for the feedback code (copy a Log.d line from above)
+                            Log.d("WeatherApp", "Feedback response code: ${response.code()}")
+                            if (response.isSuccessful) {
+                                // ASSIGNMENT 3 -- Step 2, 3, and 4 go here
+                                // 2. success message, 3. clear the comment field, 4. reset the rating back to 3
+                                feedbackResult = "Thank you for your feedback!"
+                                comment = ""
+                                rating = 3
+                            } else{
+                                // ASSIGNMENT 3 -- Step 5 goes here
+                                // 5. error message
+                                feedbackResult = "Error submitting feedback. Please try again."
+                            }
+                        } catch (e: Exception) {
+                            feedbackResult = "Error submitting feedback. Check your internet connection."
+                        }
+                    }
+                    Toast.makeText(context, "Coming Soon- $rating", Toast.LENGTH_SHORT).show()
+                }
+            }, modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
+        ) { Text("Submit Feedback") }
+        Text(feedbackResult, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
